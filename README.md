@@ -147,4 +147,4 @@ Sugestões e correções são bem-vindas.
 
 ---
 
-<p align="center">Feito com carinho para a cultura negra do Recife.</p>
+<p align="center">Feito com carinho para a cultura negra da Região Metropolitana do Recife.</p>
