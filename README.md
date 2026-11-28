@@ -203,6 +203,8 @@ p{margin:0}
 .biz .loc{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--ink-3)}
 .biz .loc svg{width:15px;height:15px;flex:none}
 .biz .bottom{margin-top:auto;padding-top:14px;display:grid;gap:12px;justify-items:start}
+.biz .delete-entry{justify-self:start;border:0;background:none;padding:6px 2px;color:#A2341C;font:500 13px/1.4 var(--sans);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.biz .delete-entry:hover{color:#7F2614}
 .grid-3{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
 
 /* páginas internas */
@@ -305,7 +307,6 @@ p{margin:0}
 @media(min-width:760px){.opp .btn{grid-column:auto}}
 .type{display:inline-flex;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;background:rgba(22,48,43,.07);color:var(--forest)}
 .type-editais{background:var(--ochre-soft);color:var(--ochre-ink)}
-.type-vagas{background:var(--primary-soft);color:var(--action)}
 
 /* cadastro */
 .reg{padding:48px 0 96px}
@@ -425,6 +426,7 @@ dialog[open]{animation:rise .32s var(--ease)}
 .credits a:hover{color:#fff}
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.image-preview{margin-top:10px}.image-preview img{max-width:100%;max-height:220px;border-radius:12px;object-fit:cover}
 </style>
 </head>
 <body>
@@ -514,7 +516,6 @@ const CITIES = ['Online', 'Abreu e Lima', 'Araçoiaba', 'Cabo de Santo Agostinho
 
 const OPP_TYPES = [
   {id:'editais', label:'Editais Culturais', short:'Edital'},
-  {id:'vagas', label:'Vagas & Estágios', short:'Vaga'},
   {id:'cursos', label:'Cursos & Mentorias', short:'Curso'},
   {id:'eventos', label:'Eventos & Feiras', short:'Evento'}
 ];
@@ -638,9 +639,6 @@ const OPPS = [
   {id:'o3', type:'cursos', mode:'prazo', days:5, tags:['estetica'], url:'',
    title:'Mentoria em precificação para trancistas', org:'Programa de mentoria para mulheres empreendedoras', place:'Online',
    audience:'Trancistas e profissionais de beleza que atendem por conta própria.', description:'Quatro encontros sobre cálculo da hora de trabalho, custo de material e política de sinal para agendamentos.'},
-  {id:'o4', type:'vagas', mode:'prazo', days:21, tags:['moda'], url:'',
-   title:'Estágio em design de estampas e produto', org:'Ateliê de moda autoral', place:'Jaboatão dos Guararapes',
-   audience:'Estudantes de design, moda ou artes visuais.', description:'Apoio na criação de estampas, fotos de catálogo e organização de coleções. Vinte horas semanais.'},
   {id:'o5', type:'cursos', mode:'prazo', days:12, tags:['cultura'], url:'',
    title:'Oficina de baque virado para iniciantes', org:'Coletivo de percussão de Olinda', place:'Olinda',
    audience:'A partir de 14 anos. Não precisa ter instrumento.', description:'Seis encontros aos sábados com os toques básicos de alfaia, caixa e gonguê, e uma apresentação no fim.'},
@@ -679,9 +677,9 @@ const LOGO = `<svg viewBox="0 0 32 32" fill="none" stroke-width="2.6" aria-hidde
 
 const today = new Date(); today.setHours(0, 0, 0, 0);
 const MONTHS = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
-const due = o => new Date(today.getTime() + o.days * 864e5);
+const due = o => o.date ? new Date(`${o.date}T12:00:00`) : new Date(today.getTime() + o.days * 864e5);
 const fmtDate = d => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
-const byDue = (a, b) => a.days - b.days;
+const byDue = (a, b) => (a.date ? Math.round((due(a)-today)/864e5) : a.days) - (b.date ? Math.round((due(b)-today)/864e5) : b.days);
 const leftLabel = o => o.days === 0 ? 'encerra hoje' : o.days === 1 ? 'encerra amanhã' : `encerra em ${o.days} dias`;
 const money = n => n.toLocaleString('pt-BR', {style:'currency', currency:'BRL', maximumFractionDigits:0});
 
@@ -693,19 +691,21 @@ const store = {
 const saved = store.load();
 const state = {
   added: Array.isArray(saved.added) ? saved.added : [],
+  addedOpps: Array.isArray(saved.addedOpps) ? saved.addedOpps : [],
   clicks: Number(saved.clicks) || 0,
   f: {raizes:'todos', q:'', cat:'todas', city:'todas', opp:'todas'},
   highlight: null
 };
-const persist = () => store.save({added: state.added, clicks: state.clicks});
+const persist = () => store.save({added: state.added, addedOpps: state.addedOpps, clicks: state.clicks});
 const allBiz = () => [...state.added, ...SEED];
+const allOpps = () => [...state.addedOpps, ...OPPS];
 
 /* ============ MOTOR DE CONEXÃO ============ */
 const storiesFor = cat => ARTICLES.filter(a => a.tags.includes(cat));
 const related = a => ({
   biz: allBiz().filter(b => a.tags.includes(b.category))
     .sort((x, y) => (y.createdAt || 0) - (x.createdAt || 0) || (y.category === a.category) - (x.category === a.category)),
-  opps: OPPS.filter(o => o.tags.some(t => a.tags.includes(t))).sort(byDue)
+  opps: [...state.addedOpps,...OPPS].filter(o => (o.tags || []).some(t => a.tags.includes(t))).sort(byDue)
 });
 
 /* ============ COMPONENTES ============ */
@@ -720,10 +720,14 @@ const credit = i => `${i.by} · ${i.lic || 'licença livre'}`;
 const ph = (item, ar, o = {}) => {
   const tint = (catById[item.category] || {}).tint || '#ECE3D5';
   const im = item.img;
-  const desc = o.mini ? '' : `<figcaption>${ico('photo')}<span>${esc(item.photo)}</span></figcaption>`;
-  const pic = im ? `<img src="${imgSrc(im.file, o.mini ? 160 : o.big ? 1600 : 800)}" alt="${o.alt ? esc(im.alt || '') : ''}" loading="lazy" decoding="async">
+  const uploaded = item.imageData || '';
+  const desc = o.mini ? '' : `<figcaption>${ico('photo')}<span>${esc(item.photo || '')}</span></figcaption>`;
+  const pic = uploaded
+    ? `<img src="${uploaded}" alt="Capa enviada pela iniciativa" loading="lazy" decoding="async">`
+    : im ? `<img src="${imgSrc(im.file, o.mini ? 160 : o.big ? 1600 : 800)}" alt="${o.alt ? esc(im.alt || '') : ''}" loading="lazy" decoding="async">
     <span class="credit">Foto: ${esc(credit(im))}</span>` : '';
-  return `<figure class="ph ${im ? 'has-img' : ''} ${o.mini ? 'ph-mini' : ''} ${o.cls || ''}" style="--ar:${ar};--tint:${tint}"${o.alt && im ? '' : ' aria-hidden="true"'}>${pic}${desc}</figure>`;
+  const hasImg = !!(uploaded || im);
+  return `<figure class="ph ${hasImg ? 'has-img' : ''} ${o.mini ? 'ph-mini' : ''} ${o.cls || ''}" style="--ar:${ar};--tint:${tint}"${o.alt && hasImg ? '' : ' aria-hidden="true"'}>${pic}${uploaded ? '' : desc}</figure>`;
 };
 document.addEventListener('error', e => {
   const t = e.target;
@@ -756,6 +760,7 @@ const bizCard = (b, o = {}) => {
       <div class="bottom">
         <span class="seal">${ico('link')} ${seal}</span>
         <button class="btn btn-ghost btn-sm btn-block" type="button" ${o.preview ? 'tabindex="-1" aria-hidden="true"' : `data-profile="${esc(b.id)}"`}>Ver perfil & conectar ${ico('arrow')}</button>
+        ${b.createdAt && !o.preview ? `<button class="delete-entry" type="button" data-delete-biz="${esc(b.id)}">Remover cadastro</button>` : ''}
       </div>
     </div></article>`;
 };
@@ -940,7 +945,7 @@ function renderPot(){
 function viewOpps(){
   return `
   <header class="page-head"><div class="wrap">
-    <div><p class="kicker">Oportunidades</p><h1>Editais, vagas, cursos e feiras num lugar só.</h1></div>
+    <div><p class="kicker">Oportunidades</p><h1>Editais, cursos, mentorias, eventos e feiras num lugar só.</h1></div>
     <p class="sub">Ordenado pelo prazo mais próximo. Cada oportunidade também aparece nas histórias do mesmo tema em Raízes.</p>
   </div></header>
   <section class="wrap opps-page">
@@ -951,10 +956,10 @@ function viewOpps(){
 function renderOpps(){
   const f = state.f.opp;
   $('chips-o').innerHTML = [{id:'todas', label:'Todas'}, ...OPP_TYPES].map(t => {
-    const n = t.id === 'todas' ? OPPS.length : OPPS.filter(o => o.type === t.id).length;
+    const all=[...state.addedOpps,...OPPS]; const n = t.id === 'todas' ? all.length : all.filter(o => o.type === t.id).length;
     return `<button type="button" class="chip" data-fo="${t.id}" aria-pressed="${f === t.id}">${esc(t.label)}<span class="n">${n}</span></button>`;
   }).join('');
-  const list = OPPS.filter(o => f === 'todas' || o.type === f).sort(byDue);
+  const list = [...state.addedOpps,...OPPS].filter(o => f === 'todas' || o.type === f).sort(byDue);
   $('opp-list').innerHTML = list.length ? list.map(oppRow).join('')
     : `<li class="empty"><h3>Nenhuma aberta agora</h3><p>Quando surgir algo deste tipo, ele aparece aqui e nas histórias do tema.</p></li>`;
 }
@@ -962,52 +967,34 @@ function renderOpps(){
 function viewCadastro(){
   const opts = arr => arr.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('');
   return `<section class="reg"><div class="wrap">
-    <div class="reg-side">
-      <p class="kicker">Cadastrar iniciativa</p>
-      <h1>Coloque seu trabalho no mapa da cultura negra do Recife.</h1>
-      <p class="sub">Leva dois minutos. Assim que você publicar:</p>
-      <ol class="flow">
-        <li><b>Seu perfil entra na Potência</b><span>Aparece no catálogo com bairro, descrição e contato.</span></li>
-        <li><b>Raízes passa a indicar você</b><span>Quem ler uma história do seu tema vê seu nome no fim do texto.</span></li>
-        <li><b>O contato chega direto</b><span>A pessoa abre o WhatsApp com uma mensagem pronta para você.</span></li>
-      </ol>
-      <div class="preview"><p class="preview-l">Prévia do seu card</p><div id="preview"></div></div>
+    <div class="reg-side"><p class="kicker">Cadastrar iniciativa</p><h1>Coloque seu trabalho ou oportunidade no mapa da cultura negra do Recife.</h1><p class="sub">Escolha o tipo de publicação e preencha as informações.</p>
+      <div class="preview" id="pot-preview-wrap"><p class="preview-l">Prévia do seu card</p><div id="preview"></div></div>
     </div>
     <form class="form" id="reg-form" novalidate>
-      <div class="field" data-f="name"><label class="lbl" for="r-name">Nome do negócio ou projeto</label>
-        <input class="input" id="r-name" name="name" maxlength="60" autocomplete="organization" aria-describedby="e-name">
-        <p class="err" id="e-name">Conte como seu negócio ou projeto se chama.</p></div>
-      <div class="field" data-f="owner"><label class="lbl" for="r-owner">Seu nome</label>
-        <input class="input" id="r-owner" name="owner" maxlength="60" autocomplete="name" aria-describedby="h-owner e-owner">
-        <p class="hint" id="h-owner">Aparece no card, abaixo do nome do negócio.</p><p class="err" id="e-owner">Precisamos de um nome para o card.</p></div>
-      <fieldset class="field" data-f="type"><legend class="lbl">Tipo</legend>
-        <div class="seg"><input class="sr" type="radio" id="t-neg" name="type" value="negocio" checked><label for="t-neg">Negócio</label><input class="sr" type="radio" id="t-ini" name="type" value="iniciativa"><label for="t-ini">Iniciativa cultural</label></div></fieldset>
-      <div class="field" data-f="category"><label class="lbl" for="r-cat">Categoria</label>
-        <select class="select" id="r-cat" name="category" aria-describedby="cat-hint e-cat"><option value="">Escolha o tema do seu trabalho</option>${opts(CATS.map(c => [c.id, c.label]))}</select>
-        <p class="link-hint" id="cat-hint" hidden></p><p class="err" id="e-cat">Escolha uma categoria. É ela que liga você às histórias.</p></div>
-      <div class="row-2">
-        <div class="field" data-f="city"><label class="lbl" for="r-city">Cidade</label>
-          <select class="select" id="r-city" name="city" aria-describedby="e-city"><option value="">Selecione</option>${opts(CITIES.map(c => [c, c]))}</select>
-          <p class="err" id="e-city">Selecione a cidade.</p></div>
-        <div class="field" data-f="area"><label class="lbl" for="r-area">Bairro <span class="opt">(opcional)</span></label>
-          <input class="input" id="r-area" name="area" maxlength="40" placeholder="Ex.: Casa Amarela"></div>
+      <div class="field" data-f="kind"><label class="lbl" for="r-kind">Tipo de cadastro</label><select class="select" id="r-kind" name="kind"><option value="potencia">Potência</option><option value="editais">Edital Cultural</option><option value="cursos">Cursos & Mentorias</option><option value="eventos">Eventos & Feiras</option></select></div>
+      <div id="pot-fields">
+        <div class="field" data-f="name"><label class="lbl" for="r-name">Nome do negócio ou projeto</label><input class="input" id="r-name" name="name" maxlength="60" autocomplete="organization" aria-describedby="e-name"><p class="err" id="e-name">Conte como seu negócio ou projeto se chama.</p></div>
+        <div class="field" data-f="owner"><label class="lbl" for="r-owner">Seu nome</label><input class="input" id="r-owner" name="owner" maxlength="60" autocomplete="name" aria-describedby="h-owner e-owner"><p class="hint" id="h-owner">Aparece no card, abaixo do nome do negócio.</p><p class="err" id="e-owner">Precisamos de um nome para o card.</p></div>
+        <fieldset class="field" data-f="type"><legend class="lbl">Tipo</legend><div class="seg"><input class="sr" type="radio" id="t-neg" name="type" value="negocio" checked><label for="t-neg">Negócio</label><input class="sr" type="radio" id="t-ini" name="type" value="iniciativa"><label for="t-ini">Iniciativa cultural</label></div></fieldset>
+        <div class="field" data-f="category"><label class="lbl" for="r-cat">Categoria</label><select class="select" id="r-cat" name="category" aria-describedby="cat-hint e-cat"><option value="">Escolha o tema do seu trabalho</option>${opts(CATS.map(c => [c.id, c.label]))}</select><p class="link-hint" id="cat-hint" hidden></p><p class="err" id="e-cat">Escolha uma categoria. É ela que liga você às histórias.</p></div>
+        <div class="row-2"><div class="field" data-f="city"><label class="lbl" for="r-city">Cidade</label><select class="select" id="r-city" name="city" aria-describedby="e-city"><option value="">Selecione</option>${opts(CITIES.map(c => [c, c]))}</select><p class="err" id="e-city">Selecione a cidade.</p></div><div class="field" data-f="area"><label class="lbl" for="r-area">Bairro <span class="opt">(opcional)</span></label><input class="input" id="r-area" name="area" maxlength="40" placeholder="Ex.: Casa Amarela"></div></div>
+        <div class="field" data-f="description"><label class="lbl" for="r-desc">Descrição curta</label><textarea class="textarea" id="r-desc" name="description" maxlength="220" placeholder="O que você faz, para quem e desde quando." aria-describedby="e-desc desc-count"></textarea><div class="split"><p class="err" id="e-desc">Escreva pelo menos uma frase (20 caracteres).</p><p class="hint" id="desc-count">0/220</p></div></div>
+        <div class="field" data-f="image"><label class="lbl" for="r-image">Imagem de capa <span class="opt">(opcional)</span></label><input class="input" id="r-image" name="image" type="file" accept="image/*"><p class="hint">A imagem escolhida será usada como capa da iniciativa.</p><div id="image-preview" hidden></div></div>
+        <div class="row-2"><div class="field" data-f="whatsapp"><label class="lbl" for="r-wa">WhatsApp</label><input class="input" id="r-wa" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="(81) 9 0000-0000" aria-describedby="e-wa"><p class="err" id="e-wa">Informe um WhatsApp com DDD ou um Instagram.</p></div><div class="field" data-f="instagram"><label class="lbl" for="r-ig">Instagram <span class="opt">(opcional)</span></label><div class="affix"><span>@</span><input class="input" id="r-ig" name="instagram" autocapitalize="off" spellcheck="false" placeholder="seuperfil"></div></div></div>
       </div>
-      <div class="field" data-f="description"><label class="lbl" for="r-desc">Descrição curta</label>
-        <textarea class="textarea" id="r-desc" name="description" maxlength="220" placeholder="O que você faz, para quem e desde quando." aria-describedby="e-desc desc-count"></textarea>
-        <div class="split"><p class="err" id="e-desc">Escreva pelo menos uma frase (20 caracteres).</p><p class="hint" id="desc-count">0/220</p></div></div>
-      <div class="row-2">
-        <div class="field" data-f="whatsapp"><label class="lbl" for="r-wa">WhatsApp</label>
-          <input class="input" id="r-wa" name="whatsapp" type="tel" inputmode="tel" autocomplete="tel" placeholder="(81) 9 0000-0000" aria-describedby="e-wa">
-          <p class="err" id="e-wa">Informe um WhatsApp com DDD ou um Instagram.</p></div>
-        <div class="field" data-f="instagram"><label class="lbl" for="r-ig">Instagram <span class="opt">(opcional)</span></label>
-          <div class="affix"><span>@</span><input class="input" id="r-ig" name="instagram" autocapitalize="off" spellcheck="false" placeholder="seuperfil"></div></div>
+      <div id="opp-fields" hidden>
+        <div class="field" data-f="opp-title"><label class="lbl" for="r-opp-title">Título</label><input class="input" id="r-opp-title" name="oppTitle" maxlength="120" placeholder="Nome do edital, curso, evento ou feira"></div>
+        <div class="field" data-f="opp-org"><label class="lbl" for="r-opp-org">Organização / responsável</label><input class="input" id="r-opp-org" name="oppOrg" maxlength="100" placeholder="Quem está promovendo"></div>
+        <div class="field" data-f="opp-date"><label class="lbl" for="r-opp-date" id="r-date-label">Data</label><input class="input" id="r-opp-date" name="oppDate" type="date"></div>
+        <div class="field" data-f="opp-place"><label class="lbl" for="r-opp-place">Local</label><input class="input" id="r-opp-place" name="oppPlace" maxlength="100" placeholder="Cidade, endereço ou Online"></div>
+        <div class="field" data-f="opp-audience"><label class="lbl" for="r-opp-audience">Para quem</label><input class="input" id="r-opp-audience" name="oppAudience" maxlength="180" placeholder="Público elegível ou indicado"></div>
+        <div class="field" data-f="opp-description"><label class="lbl" for="r-opp-description">Descrição</label><textarea class="textarea" id="r-opp-description" name="oppDescription" maxlength="700" placeholder="Detalhes, regras, conteúdo ou programação"></textarea></div>
+        <div class="field" data-f="opp-url"><label class="lbl" for="r-opp-url">Link para inscrição ou informações <span class="opt">(opcional)</span></label><input class="input" id="r-opp-url" name="oppUrl" type="url" placeholder="https://"></div>
       </div>
-      <button class="btn btn-primary btn-block" type="submit">Publicar na AfroElo</button>
-      <p class="fine">Nome, bairro, descrição e contatos ficam visíveis para quem visitar a AfroElo.</p>
+      <button class="btn btn-primary btn-block" type="submit">Publicar no AfroElo</button><p class="fine">Confira as informações antes de publicar.</p>
     </form>
   </div></section>`;
 }
-
 const viewNotFound = () => `<section class="page-head"><div class="wrap"><div><p class="kicker">Página não encontrada</p><h1>Esse caminho não leva a lugar nenhum.</h1><div class="actions"><a class="btn btn-primary" href="#inicio">Voltar ao início</a></div></div></div></section>`;
 
 /* ============ CADASTRO ============ */
@@ -1017,60 +1004,21 @@ const waNorm = raw => {
   return /^55\d{10,11}$/.test(d) ? d : '';
 };
 const readForm = form => {
-  const fd = new FormData(form), v = k => String(fd.get(k) || '').trim();
-  return {name:v('name'), owner:v('owner'), type:v('type') || 'negocio', category:v('category'), city:v('city'), area:v('area'),
-    description:v('description'), rawWa:v('whatsapp'), whatsapp:waNorm(v('whatsapp')),
-    instagram:v('instagram').replace(/^@+/, '').replace(/[^\w.]/g, '')};
+  const fd=new FormData(form), v=k=>String(fd.get(k)||'').trim();
+  return {kind:v('kind')||'potencia',name:v('name'),owner:v('owner'),type:v('type')||'negocio',category:v('category'),city:v('city'),area:v('area'),description:v('description'),rawWa:v('whatsapp'),whatsapp:waNorm(v('whatsapp')),instagram:v('instagram').replace(/^@+/,'').replace(/[^\w.]/g,''),imageData:form.dataset.imageData||'',oppTitle:v('oppTitle'),oppOrg:v('oppOrg'),oppDate:v('oppDate'),oppPlace:v('oppPlace'),oppAudience:v('oppAudience'),oppDescription:v('oppDescription'),oppUrl:v('oppUrl')};
 };
-function updatePreview(){
-  const form = $('reg-form');
-  if (!form) return;
-  const d = readForm(form);
-  $('preview').innerHTML = bizCard({id:'preview', name:d.name || 'Nome do seu negócio', owner:d.owner || 'Seu nome', category:d.category,
-    city:d.city || 'Cidade', area:d.area, photo:'Sua foto entra aqui: retrato seu ou do trabalho, com luz natural.'}, {preview: true});
-  $('desc-count').textContent = `${d.description.length}/220`;
-  const hint = $('cat-hint');
-  if (catById[d.category]) {
-    const st = storiesFor(d.category);
-    hint.hidden = false;
-    hint.innerHTML = `${ico('link')}<span>Você vai aparecer em ${plural(st.length, 'história', 'histórias')}: ${st.map(a => esc(a.title)).join('; ')}.</span>`;
-  } else hint.hidden = true;
+function toggleRegKind(){const form=$('reg-form');if(!form)return;const kind=readForm(form).kind,isPot=kind==='potencia';$('pot-fields').hidden=!isPot;$('opp-fields').hidden=isPot;$('pot-preview-wrap').hidden=!isPot;$('r-date-label').textContent=kind==='editais'?'Inscrições até':'Data';if(isPot)updatePreview();}
+function updatePreview(){const form=$('reg-form');if(!form||readForm(form).kind!=='potencia')return;const d=readForm(form);$('preview').innerHTML=bizCard({id:'preview',name:d.name||'Nome do seu negócio',owner:d.owner||'Seu nome',category:d.category,city:d.city||'Cidade',area:d.area,imageData:d.imageData,photo:d.imageData?'':'Sua foto entra aqui: retrato seu ou do trabalho, com luz natural.'},{preview:true});$('desc-count').textContent=`${d.description.length}/220`;const hint=$('cat-hint');if(catById[d.category]){const st=storiesFor(d.category);hint.hidden=false;hint.innerHTML=`${ico('link')}<span>Você vai aparecer em ${plural(st.length,'história','histórias')}: ${st.map(a=>esc(a.title)).join('; ')}.</span>`;}else hint.hidden=true;}
+function submitReg(form){const d=readForm(form);
+ if(d.kind!=='potencia'){
+  const err={};if(d.oppTitle.length<3)err['opp-title']=1;if(d.oppOrg.length<2)err['opp-org']=1;if(!d.oppDate)err['opp-date']=1;if(d.oppPlace.length<2)err['opp-place']=1;if(d.oppAudience.length<2)err['opp-audience']=1;if(d.oppDescription.length<20)err['opp-description']=1;if(d.oppUrl&&!/^https?:\/\//i.test(d.oppUrl))err['opp-url']=1;
+  form.querySelectorAll('#opp-fields .field[data-f]').forEach(f=>f.classList.toggle('invalid',!!err[f.dataset.f]));const first=Object.keys(err)[0];if(first){const el=form.querySelector(`#opp-fields [data-f="${first}"] input, #opp-fields [data-f="${first}"] textarea`);if(el)el.focus();return;}
+  const date=new Date(`${d.oppDate}T12:00:00`),days=Math.max(0,Math.round((date-today)/864e5));const o={id:'u'+Date.now().toString(36),type:d.kind,mode:d.kind==='editais'?'prazo':'data',date:d.oppDate,days,title:d.oppTitle,org:d.oppOrg,place:d.oppPlace,audience:d.oppAudience,description:d.oppDescription,url:d.oppUrl,tags:[],createdAt:Date.now()};state.addedOpps.unshift(o);persist();form.reset();form.dataset.imageData='';const imPrev=$('image-preview');if(imPrev){imPrev.hidden=true;imPrev.innerHTML='';}toggleRegKind();toast(`<b>${esc(o.title)}</b> publicado no AfroElo.`);return;
+ }
+ const errs={};if(d.name.length<2)errs.name=1;if(d.owner.length<2)errs.owner=1;if(!catById[d.category])errs.category=1;if(!CITIES.includes(d.city))errs.city=1;if(d.description.length<20)errs.description=1;if((d.rawWa&&!d.whatsapp)||(!d.whatsapp&&!d.instagram))errs.whatsapp=1;
+ form.querySelectorAll('#pot-fields .field[data-f]').forEach(f=>{const bad=!!errs[f.dataset.f];f.classList.toggle('invalid',bad);const c=f.querySelector('.input,.select,.textarea');if(c)bad?c.setAttribute('aria-invalid','true'):c.removeAttribute('aria-invalid');});const first=Object.keys(errs)[0];if(first){form.querySelector(`#pot-fields [data-f="${first}"] :is(.input,.select,.textarea)`).focus();return;}
+ const b={id:'n'+Date.now().toString(36),name:d.name,owner:d.owner,type:d.type,category:d.category,city:d.city,area:d.area,description:d.description,services:[],whatsapp:d.whatsapp,instagram:d.instagram,createdAt:Date.now(),imageData:d.imageData,photo:d.imageData?'':'Foto enviada pela iniciativa: retrato ou trabalho em destaque, com luz natural.'};state.added.unshift(b);persist();state.highlight=b.id;Object.assign(state.f,{q:'',cat:'todas',city:'todas'});const st=storiesFor(b.category);afterRender=()=>{const el=$('biz-'+b.id);if(el)el.scrollIntoView({behavior:reduce?'auto':'smooth',block:'center'});toast(`<b>${esc(b.name)}</b> já está na Potência e aparece em ${plural(st.length,'história','histórias')} de Raízes.`,st[0]?{href:'#historia-'+st[0].slug,label:'Ver na história'}:null);};location.hash='potencia';updateFooter(true);
 }
-function submitReg(form){
-  const d = readForm(form), errs = {};
-  if (d.name.length < 2) errs.name = 1;
-  if (d.owner.length < 2) errs.owner = 1;
-  if (!catById[d.category]) errs.category = 1;
-  if (!CITIES.includes(d.city)) errs.city = 1;
-  if (d.description.length < 20) errs.description = 1;
-  if ((d.rawWa && !d.whatsapp) || (!d.whatsapp && !d.instagram)) errs.whatsapp = 1;
-  form.querySelectorAll('.field[data-f]').forEach(f => {
-    const bad = !!errs[f.dataset.f];
-    f.classList.toggle('invalid', bad);
-    const c = f.querySelector('.input,.select,.textarea');
-    if (c) bad ? c.setAttribute('aria-invalid', 'true') : c.removeAttribute('aria-invalid');
-  });
-  const first = Object.keys(errs)[0];
-  if (first) { form.querySelector(`.field[data-f="${first}"] :is(.input,.select,.textarea)`).focus(); return; }
-
-  const b = {id:'n' + Date.now().toString(36), name:d.name, owner:d.owner, type:d.type, category:d.category, city:d.city, area:d.area,
-    description:d.description, services:[], whatsapp:d.whatsapp, instagram:d.instagram, createdAt:Date.now(),
-    photo:'Foto enviada pela iniciativa: retrato ou trabalho em destaque, com luz natural.'};
-  state.added.unshift(b);
-  persist();
-  state.highlight = b.id;
-  Object.assign(state.f, {q:'', cat:'todas', city:'todas'});
-  const st = storiesFor(b.category);
-  afterRender = () => {
-    const el = $('biz-' + b.id);
-    if (el) el.scrollIntoView({behavior: reduce ? 'auto' : 'smooth', block: 'center'});
-    toast(`<b>${esc(b.name)}</b> já está na Potência e aparece em ${plural(st.length, 'história', 'histórias')} de Raízes.`,
-      st[0] ? {href: '#historia-' + st[0].slug, label: 'Ver na história'} : null);
-  };
-  location.hash = 'potencia';
-  updateFooter(true);
-}
-
 /* ============ JANELAS ============ */
 const dlgP = $('dlg-profile'), dlgO = $('dlg-opp');
 let lastFocus = null;
@@ -1110,10 +1058,10 @@ function openProfile(id, fromSlug){
 }
 
 function openOpp(id){
-  const o = OPPS.find(x => x.id === id);
+  const o = [...state.addedOpps,...OPPS].find(x => x.id === id);
   if (!o) return;
   const d = due(o);
-  const st = ARTICLES.filter(a => a.tags.some(t => o.tags.includes(t)));
+  const st = ARTICLES.filter(a => (o.tags || []).some(t => a.tags.includes(t)));
   dlgO.querySelector('.dlg-body').innerHTML = `<div class="opp-detail">
     <div class="row-top"><span class="type type-${o.type}">${esc(typeById[o.type].label)}</span>${o.mode === 'prazo' && o.days <= 7 ? `<strong class="urgent">${leftLabel(o)}</strong>` : ''}</div>
     <div><h2 id="o-title">${esc(o.title)}</h2><p class="org">${esc(o.org)}</p></div>
@@ -1142,7 +1090,7 @@ function toast(html, action){
 function updateFooter(bump){
   const biz = allBiz();
   const elos = biz.reduce((s, b) => s + storiesFor(b.category).length, 0)
-    + OPPS.reduce((s, o) => s + ARTICLES.filter(a => a.tags.some(t => o.tags.includes(t))).length, 0);
+    + [...state.addedOpps,...OPPS].reduce((s, o) => s + ARTICLES.filter(a => a.tags.some(t => (o.tags || []).includes(t))).length, 0);
   const set = (id, val) => {
     const el = $(id);
     if (el.textContent === val) return;
@@ -1191,11 +1139,19 @@ function render(){
 
 /* ============ EVENTOS ============ */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-wa],[data-close],[data-profile],[data-opp],[data-fr],[data-fo],[data-clear],[data-jump],[data-reset],[data-dismiss]');
+  const t = e.target.closest('[data-wa],[data-close],[data-profile],[data-opp],[data-fr],[data-fo],[data-clear],[data-jump],[data-reset],[data-dismiss],[data-delete-biz]');
   if (!t) return;
   const ds = t.dataset;
   if (ds.wa) { state.clicks++; persist(); updateFooter(true); return; }
   if ('close' in ds) { const d = t.closest('dialog'); if (d) d.close(); return; }
+  if (ds.deleteBiz) {
+    const b = state.added.find(x => x.id === ds.deleteBiz);
+    if (!b) return;
+    if (!confirm(`Remover o cadastro de "${b.name}"?`)) return;
+    state.added = state.added.filter(x => x.id !== ds.deleteBiz);
+    if (state.highlight === ds.deleteBiz) state.highlight = null;
+    persist(); renderPot(); updateFooter(true); toast('Cadastro removido da Potência.'); return;
+  }
   if (ds.profile) return openProfile(ds.profile, ds.from);
   if (ds.opp) return openOpp(ds.opp);
   if (ds.fr) { state.f.raizes = ds.fr; renderFeed(); document.querySelector(`[data-fr="${ds.fr}"]`).focus(); return; }
@@ -1209,7 +1165,7 @@ document.addEventListener('click', e => {
   if ('dismiss' in ds) { $('notice').hidden = true; return; }
   if ('reset' in ds) {
     if (t.dataset.armed) {
-      state.added = []; state.clicks = 0; state.highlight = null; persist();
+      state.added = []; state.addedOpps = []; state.clicks = 0; state.highlight = null; persist();
       t.textContent = 'Restaurar dados da demo'; delete t.dataset.armed;
       render(); updateFooter(true); toast('Dados da demo restaurados.');
     } else {
@@ -1232,6 +1188,8 @@ document.addEventListener('change', e => {
   const t = e.target;
   if (t.id === 'fcat') { state.f.cat = t.value; renderPot(); }
   if (t.id === 'fcity') { state.f.city = t.value; renderPot(); }
+  if (t.id === 'r-kind') toggleRegKind();
+  if (t.id === 'r-image' && t.files && t.files[0]) { const file=t.files[0]; if(file.size>3*1024*1024){toast('Imagem acima do limite de 3 MB.');t.value='';return;} const reader=new FileReader();reader.onload=()=>{const img=new Image();img.onload=()=>{const max=1200,scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement('canvas');canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);const compressed=canvas.toDataURL('image/jpeg',0.82),form=$('reg-form');form.dataset.imageData=compressed;const box=$('image-preview');box.hidden=false;box.innerHTML=`<img src="${compressed}" alt="Prévia da capa" style="max-width:100%;max-height:220px;border-radius:12px;object-fit:cover">`;updatePreview();};img.src=reader.result;};reader.readAsDataURL(file); }
 });
 document.addEventListener('submit', e => {
   e.preventDefault();
