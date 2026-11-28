@@ -7,8 +7,19 @@ O AfroElo liga **histórias** a **pessoas reais**. Cada história publicada em *
 
 ---
 
+## Demonstração
+
+Acesse o MVP pelo link ou escaneie o QR code com a câmera do celular:
+
+**https://dazzling-paletas-ebbaf3.netlify.app/**
+
+<p align="center"><img src="qrcode.png" alt="QR code para acessar o MVP do AfroElo" width="240"></p>
+
+---
+
 ## Sumário
 
+- [Demonstração](#demonstração)
 - [Sobre o projeto](#sobre-o-projeto)
 - [Seções do site](#seções-do-site)
 - [Como funciona o elo](#como-funciona-o-elo)
