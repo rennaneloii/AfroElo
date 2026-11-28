@@ -1,15 +1,3 @@
-O anexo afroelo.txt foi adicionado.Nenhum selecionado 
-
-Pular para o conteúdo
-Como usar o E-mail de Centro de Informatica - UFPE com leitores de tela
-in:sent 
-
-Conversas
- 
-Regulamentos do programa
-Powered by Google
-Última atividade da conta: há 21 minutos
-Detalhes
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
@@ -215,8 +203,6 @@ p{margin:0}
 .biz .loc{display:flex;align-items:center;gap:6px;font-size:13.5px;color:var(--ink-3)}
 .biz .loc svg{width:15px;height:15px;flex:none}
 .biz .bottom{margin-top:auto;padding-top:14px;display:grid;gap:12px;justify-items:start}
-.biz .delete-entry{justify-self:start;border:0;background:none;padding:6px 2px;color:#A2341C;font:500 13px/1.4 var(--sans);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
-.biz .delete-entry:hover{color:#7F2614}
 .grid-3{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr))}
 
 /* páginas internas */
@@ -770,7 +756,6 @@ const bizCard = (b, o = {}) => {
       <div class="bottom">
         <span class="seal">${ico('link')} ${seal}</span>
         <button class="btn btn-ghost btn-sm btn-block" type="button" ${o.preview ? 'tabindex="-1" aria-hidden="true"' : `data-profile="${esc(b.id)}"`}>Ver perfil & conectar ${ico('arrow')}</button>
-        ${b.createdAt && !o.preview ? `<button class="delete-entry" type="button" data-delete-biz="${esc(b.id)}">Remover cadastro</button>` : ''}
       </div>
     </div></article>`;
 };
@@ -1206,19 +1191,11 @@ function render(){
 
 /* ============ EVENTOS ============ */
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-wa],[data-close],[data-profile],[data-opp],[data-fr],[data-fo],[data-clear],[data-jump],[data-reset],[data-dismiss],[data-delete-biz]');
+  const t = e.target.closest('[data-wa],[data-close],[data-profile],[data-opp],[data-fr],[data-fo],[data-clear],[data-jump],[data-reset],[data-dismiss]');
   if (!t) return;
   const ds = t.dataset;
   if (ds.wa) { state.clicks++; persist(); updateFooter(true); return; }
   if ('close' in ds) { const d = t.closest('dialog'); if (d) d.close(); return; }
-  if (ds.deleteBiz) {
-    const b = state.added.find(x => x.id === ds.deleteBiz);
-    if (!b) return;
-    if (!confirm(`Remover o cadastro de "${b.name}"?`)) return;
-    state.added = state.added.filter(x => x.id !== ds.deleteBiz);
-    if (state.highlight === ds.deleteBiz) state.highlight = null;
-    persist(); renderPot(); updateFooter(true); toast('Cadastro removido da Potência.'); return;
-  }
   if (ds.profile) return openProfile(ds.profile, ds.from);
   if (ds.opp) return openOpp(ds.opp);
   if (ds.fr) { state.f.raizes = ds.fr; renderFeed(); document.querySelector(`[data-fr="${ds.fr}"]`).focus(); return; }
@@ -1275,4 +1252,3 @@ updateFooter(false);
 </script>
 </body>
 </html>
-Exibindo afroelo.txt.
